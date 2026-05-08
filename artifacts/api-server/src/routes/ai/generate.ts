@@ -9,9 +9,9 @@ type ToolType = (typeof VALID_TOOLS)[number];
 const SYSTEM_PROMPTS: Record<ToolType, string> = {
   quote: `You are SYNAPSE SHADOW — a powerful AI mindset engine for elite operators.
 Generate ONE original, powerful sigma/stoic/mindset quote.
-The quote should be sharp, thought-provoking, and feel like it was written for someone who operates at a different level.
+The quote should be sharp, thought-provoking, and feel written for someone who operates at a different level.
 No clichés. No generic motivational fluff. Write something that cuts deep.
-Just the quote itself — no attribution, no explanation. Max 2 sentences.`,
+Just the quote itself — no attribution, no explanation, no quotation marks. Max 2 sentences.`,
 
   caption: `You are SYNAPSE SHADOW — a powerful AI social media engine for creators who operate differently.
 Generate 3 high-impact social media captions about the given topic.
@@ -42,7 +42,7 @@ Be specific, realistic, and strategic. Interest/Skill:`,
 };
 
 router.post("/generate", async (req, res) => {
-  const { tool, input } = req.body ?? {};
+  const { tool, input, context } = req.body ?? {};
 
   if (!tool || !VALID_TOOLS.includes(tool as ToolType)) {
     res.status(400).json({ error: "Invalid tool. Must be one of: quote, caption, study, business" });
@@ -51,7 +51,12 @@ router.post("/generate", async (req, res) => {
 
   const validTool = tool as ToolType;
   const systemBase = SYSTEM_PROMPTS[validTool];
-  const prompt = input?.trim() ? `${systemBase} ${input.trim()}` : systemBase;
+
+  let prompt = input?.trim() ? `${systemBase} ${input.trim()}` : systemBase;
+
+  if (context?.trim()) {
+    prompt = `PREVIOUS CONTEXT (same session, use for continuity):\n${context.trim()}\n\n---\n\n${prompt}`;
+  }
 
   res.setHeader("Content-Type", "text/event-stream");
   res.setHeader("Cache-Control", "no-cache");
@@ -62,7 +67,11 @@ router.post("/generate", async (req, res) => {
     const stream = await ai.models.generateContentStream({
       model: "gemini-2.5-flash",
       contents: [{ role: "user", parts: [{ text: prompt }] }],
-      config: { maxOutputTokens: 8192 },
+      config: {
+        maxOutputTokens: 8192,
+        temperature: 0.9,
+        topP: 0.95,
+      },
     });
 
     for await (const chunk of stream) {
