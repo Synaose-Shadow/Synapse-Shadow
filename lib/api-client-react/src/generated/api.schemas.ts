@@ -8,3 +8,22 @@
 export interface HealthStatus {
   status: string;
 }
+
+export type AiGenerateBodyTool =
+  (typeof AiGenerateBodyTool)[keyof typeof AiGenerateBodyTool];
+
+export const AiGenerateBodyTool = {
+  quote: "quote",
+  caption: "caption",
+  study: "study",
+  business: "business",
+} as const;
+
+export interface AiGenerateBody {
+  tool: AiGenerateBodyTool;
+  input?: string;
+}
+
+export interface AiError {
+  error: string;
+}

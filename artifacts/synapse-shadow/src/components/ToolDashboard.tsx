@@ -1,5 +1,6 @@
 import { motion } from 'framer-motion';
 import { Quote, MessageSquare, BookOpen, Lightbulb, Timer } from 'lucide-react';
+import { useAudio } from '../hooks/useAudio';
 
 export type ToolType = 'quote' | 'caption' | 'study' | 'business' | 'focus';
 
@@ -9,6 +10,8 @@ interface ToolDashboardProps {
 }
 
 export const ToolDashboard = ({ onSelectTool, activeTool }: ToolDashboardProps) => {
+  const { playClick } = useAudio();
+
   const tools = [
     { id: 'quote', title: 'Quote Generator', icon: Quote, description: 'Sigma mindset & motivational quotes' },
     { id: 'caption', title: 'Caption Generator', icon: MessageSquare, description: 'Social media captions & hooks' },
@@ -28,6 +31,11 @@ export const ToolDashboard = ({ onSelectTool, activeTool }: ToolDashboardProps) 
   const item = {
     hidden: { opacity: 0, y: 20 },
     show: { opacity: 1, y: 0 }
+  };
+
+  const handleSelectTool = (id: string) => {
+    playClick();
+    onSelectTool(id as ToolType);
   };
 
   return (
@@ -51,7 +59,7 @@ export const ToolDashboard = ({ onSelectTool, activeTool }: ToolDashboardProps) 
             <motion.button
               key={tool.id}
               variants={item}
-              onClick={() => onSelectTool(tool.id as ToolType)}
+              onClick={() => handleSelectTool(tool.id)}
               className={`glass-card text-left p-6 rounded-xl flex flex-col items-start gap-4 transition-all duration-300 relative overflow-hidden group
                 ${isActive ? 'ring-2 ring-primary bg-primary/10 neon-border' : 'hover:bg-card/80'}
               `}

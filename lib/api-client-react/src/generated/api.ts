@@ -5,18 +5,21 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import type {
+  MutationFunction,
   QueryFunction,
   QueryKey,
+  UseMutationOptions,
+  UseMutationResult,
   UseQueryOptions,
   UseQueryResult,
 } from "@tanstack/react-query";
 
-import type { HealthStatus } from "./api.schemas";
+import type { AiError, AiGenerateBody, HealthStatus } from "./api.schemas";
 
 import { customFetch } from "../custom-fetch";
-import type { ErrorType } from "../custom-fetch";
+import type { ErrorType, BodyType } from "../custom-fetch";
 
 type AwaitedInput<T> = PromiseLike<T> | T;
 
@@ -99,3 +102,89 @@ export function useHealthCheck<
 
   return { ...query, queryKey: queryOptions.queryKey };
 }
+
+/**
+ * @summary Generate AI content for a tool (SSE stream)
+ */
+export const getAiGenerateUrl = () => {
+  return `/api/ai/generate`;
+};
+
+export const aiGenerate = async (
+  aiGenerateBody: AiGenerateBody,
+  options?: RequestInit,
+): Promise<unknown> => {
+  return customFetch<unknown>(getAiGenerateUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(aiGenerateBody),
+  });
+};
+
+export const getAiGenerateMutationOptions = <
+  TError = ErrorType<AiError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof aiGenerate>>,
+    TError,
+    { data: BodyType<AiGenerateBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof aiGenerate>>,
+  TError,
+  { data: BodyType<AiGenerateBody> },
+  TContext
+> => {
+  const mutationKey = ["aiGenerate"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof aiGenerate>>,
+    { data: BodyType<AiGenerateBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return aiGenerate(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type AiGenerateMutationResult = NonNullable<
+  Awaited<ReturnType<typeof aiGenerate>>
+>;
+export type AiGenerateMutationBody = BodyType<AiGenerateBody>;
+export type AiGenerateMutationError = ErrorType<AiError>;
+
+/**
+ * @summary Generate AI content for a tool (SSE stream)
+ */
+export const useAiGenerate = <
+  TError = ErrorType<AiError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof aiGenerate>>,
+    TError,
+    { data: BodyType<AiGenerateBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof aiGenerate>>,
+  TError,
+  { data: BodyType<AiGenerateBody> },
+  TContext
+> => {
+  return useMutation(getAiGenerateMutationOptions(options));
+};

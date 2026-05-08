@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { Play, Pause, RotateCcw } from 'lucide-react';
+import { useAudio } from '../hooks/useAudio';
 
 interface FocusTimerProps {
   onSessionComplete: () => void;
@@ -14,6 +15,7 @@ export const FocusTimer = ({ onSessionComplete }: FocusTimerProps) => {
   const [isActive, setIsActive] = useState(false);
   const [isWork, setIsWork] = useState(true);
   const [sessions, setSessions] = useState(0);
+  const { playClick, playSuccess } = useAudio();
 
   useEffect(() => {
     let interval: number | undefined;
@@ -26,26 +28,33 @@ export const FocusTimer = ({ onSessionComplete }: FocusTimerProps) => {
       if (isWork) {
         setSessions(s => s + 1);
         onSessionComplete();
+        playSuccess();
         setTimeLeft(BREAK_TIME);
         setIsWork(false);
       } else {
         setTimeLeft(WORK_TIME);
         setIsWork(true);
+        playSuccess();
       }
       setIsActive(false);
     }
 
     return () => clearInterval(interval);
-  }, [isActive, timeLeft, isWork, onSessionComplete]);
+  }, [isActive, timeLeft, isWork, onSessionComplete, playSuccess]);
 
-  const toggleTimer = () => setIsActive(!isActive);
+  const toggleTimer = () => {
+    playClick();
+    setIsActive(!isActive);
+  };
   
   const resetTimer = () => {
+    playClick();
     setIsActive(false);
     setTimeLeft(isWork ? WORK_TIME : BREAK_TIME);
   };
 
   const skipPhase = () => {
+    playClick();
     setIsActive(false);
     if (isWork) {
       setTimeLeft(BREAK_TIME);
@@ -113,7 +122,7 @@ export const FocusTimer = ({ onSessionComplete }: FocusTimerProps) => {
       <div className="flex gap-6">
         <button
           onClick={toggleTimer}
-          className="p-6 rounded-full glass-card hover:bg-primary/20 transition-all group"
+          className="p-6 rounded-full glass-card hover:bg-primary/20 transition-all group btn-glow"
         >
           {isActive ? (
             <Pause className="w-8 h-8 text-primary group-hover:scale-110 transition-transform" />

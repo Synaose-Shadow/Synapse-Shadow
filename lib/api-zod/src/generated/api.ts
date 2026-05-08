@@ -14,3 +14,11 @@ import * as zod from "zod";
 export const HealthCheckResponse = zod.object({
   status: zod.string(),
 });
+
+/**
+ * @summary Generate AI content for a tool (SSE stream)
+ */
+export const AiGenerateBody = zod.object({
+  tool: zod.enum(["quote", "caption", "study", "business"]),
+  input: zod.string().optional(),
+});

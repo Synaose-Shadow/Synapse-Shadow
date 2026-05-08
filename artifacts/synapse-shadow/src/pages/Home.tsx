@@ -10,6 +10,9 @@ import { useLocalStorage } from "../hooks/useLocalStorage";
 import { useShadowMode } from "../hooks/useShadowMode";
 import { Fingerprint, Terminal } from "lucide-react";
 import { useToast } from "../hooks/use-toast";
+import { BootSequence } from "../components/BootSequence";
+import { CursorTrail } from "../components/CursorTrail";
+import { CommandConsole } from "../components/CommandConsole";
 
 export default function Home() {
   const [activeTool, setActiveTool] = useState<ToolType | null>(null);
@@ -20,6 +23,41 @@ export default function Home() {
   
   const defaultStats: UserStats = { xp: 0, streak: 0, totalGenerations: 0, lastActive: Date.now() };
   const [stats, setStats] = useLocalStorage<UserStats>("synapse-user-stats", defaultStats);
+  const [isConsoleOpen, setIsConsoleOpen] = useState(false);
+
+  // Global keydown handler
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Toggle console
+      if ((e.ctrlKey || e.metaKey) && (e.key === '`' || e.key === '/')) {
+        e.preventDefault();
+        setIsConsoleOpen(prev => !prev);
+      }
+      
+      // Escape -> deselect active tool (if console not open)
+      if (e.key === 'Escape' && !isConsoleOpen) {
+        setActiveTool(null);
+      }
+
+      // Focus input (scroll to dashboard)
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'g') {
+        e.preventDefault();
+        document.getElementById("dashboard")?.scrollIntoView({ behavior: "smooth" });
+        const input = document.querySelector('input[type="text"]');
+        if (input) (input as HTMLElement).focus();
+      }
+
+      // Select focus tool
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        setActiveTool('focus');
+        document.getElementById("dashboard")?.scrollIntoView({ behavior: "smooth" });
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isConsoleOpen]);
 
   // Check and update streak on load
   useEffect(() => {
@@ -88,6 +126,8 @@ export default function Home() {
 
   return (
     <div className="min-h-[100dvh] w-full text-foreground relative pb-20">
+      <BootSequence />
+      <CursorTrail />
       <ParticleBackground />
       
       {/* Top Navbar */}
@@ -96,13 +136,19 @@ export default function Home() {
           <Terminal className="w-5 h-5" />
           <span>Sys.Core</span>
         </div>
-        <button
-          onClick={onToggleShadowMode}
-          className={`p-2 rounded-full transition-colors ${isShadowMode ? 'text-destructive bg-destructive/10' : 'text-muted-foreground hover:text-primary hover:bg-primary/10'}`}
-          title="Toggle Override"
-        >
-          <Fingerprint className="w-5 h-5" />
-        </button>
+        <div className="flex items-center gap-4">
+          <div className="hidden md:flex items-center gap-2 text-muted-foreground opacity-70">
+            <span className="kbd-hint">CTRL+/</span>
+            <span className="text-xs uppercase tracking-widest font-mono">Console</span>
+          </div>
+          <button
+            onClick={onToggleShadowMode}
+            className={`p-2 rounded-full transition-colors ${isShadowMode ? 'text-destructive bg-destructive/10 shadow-[0_0_15px_rgba(255,0,0,0.5)]' : 'text-muted-foreground hover:text-primary hover:bg-primary/10'}`}
+            title="Toggle Override"
+          >
+            <Fingerprint className="w-5 h-5" />
+          </button>
+        </div>
       </nav>
 
       <Hero onScrollDown={handleScrollDown} />
@@ -133,6 +179,15 @@ export default function Home() {
         outputs={savedOutputs} 
         onDelete={handleDeleteOutput} 
         onClearAll={handleClearAllOutputs} 
+      />
+
+      <CommandConsole 
+        isOpen={isConsoleOpen} 
+        onClose={() => setIsConsoleOpen(false)} 
+        stats={stats}
+        setStats={setStats}
+        toggleShadowMode={toggleShadowMode}
+        isShadowMode={isShadowMode}
       />
     </div>
   );
