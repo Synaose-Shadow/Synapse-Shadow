@@ -4,162 +4,147 @@ import { useAudio } from '../hooks/useAudio';
 
 const BOOT_LINES = [
   { text: '> SYNAPSE SHADOW OS v3.0.0', delay: 0 },
-  { text: '> Copyright (c) 2025 SYNAPSE CORP. All rights reserved.', delay: 80 },
+  { text: '> Copyright (c) 2025 SYNAPSE CORP.', delay: 60 },
   { text: '', delay: 0 },
-  { text: '> Initializing BIOS...', delay: 40 },
-  { text: '  [OK] Memory: 32768MB DDR5 — VERIFIED', delay: 40 },
-  { text: '  [OK] GPU: NEURAL MATRIX X1 — ONLINE', delay: 40 },
-  { text: '  [OK] Quantum Processor: 128 cores — ACTIVE', delay: 40 },
+  { text: '> Initializing BIOS...', delay: 30 },
+  { text: '  [OK] Memory: 32768MB DDR5 — VERIFIED', delay: 25 },
+  { text: '  [OK] GPU: NEURAL MATRIX X1 — ONLINE', delay: 25 },
+  { text: '  [OK] Quantum Processor: 128 cores — ACTIVE', delay: 25 },
   { text: '', delay: 0 },
-  { text: '> Loading neural subsystems...', delay: 60 },
-  { text: '  [OK] Language Model Interface — CONNECTED', delay: 50 },
-  { text: '  [OK] Gemini 2.5 Flash Bridge — READY', delay: 50 },
-  { text: '  [OK] Context Memory Engine — INITIALIZED', delay: 50 },
-  { text: '  [OK] Cryptographic Vault — SEALED', delay: 50 },
+  { text: '> Loading neural subsystems...', delay: 40 },
+  { text: '  [OK] Language Model Interface — CONNECTED', delay: 25 },
+  { text: '  [OK] Gemini 2.5 Flash Bridge — READY', delay: 25 },
+  { text: '  [OK] Context Memory Engine — INITIALIZED', delay: 25 },
   { text: '', delay: 0 },
-  { text: '> Scanning threat vectors...', delay: 60 },
-  { text: '  [OK] No anomalies detected.', delay: 40 },
-  { text: '  [OK] Firewall: ARMED', delay: 40 },
-  { text: '  [OK] Identity protocol: ACTIVE', delay: 40 },
+  { text: '> Establishing secure AI link...', delay: 50 },
+  { text: '  [OK] Firewall: ARMED', delay: 25 },
+  { text: '  [OK] Identity: VERIFIED', delay: 25 },
   { text: '', delay: 0 },
-  { text: '> Establishing secure link to AI core...', delay: 80 },
+  { text: '> All systems nominal.', delay: 40 },
 ];
 
-const TypeLine = ({ text, speed = 35, onComplete }: { text: string; speed?: number; onComplete?: () => void }) => {
+const CHAR_SPEED = 18; // ms per character — fast but readable
+
+const TypeLine = ({ text, onComplete }: { text: string; onComplete?: () => void }) => {
   const [displayed, setDisplayed] = useState('');
 
   useEffect(() => {
-    if (text === '') {
-      onComplete?.();
-      return;
-    }
+    if (!text) { onComplete?.(); return; }
     let i = 0;
     const iv = setInterval(() => {
       setDisplayed(text.substring(0, i + 1));
       i++;
-      if (i >= text.length) {
-        clearInterval(iv);
-        onComplete?.();
-      }
-    }, speed);
+      if (i >= text.length) { clearInterval(iv); onComplete?.(); }
+    }, CHAR_SPEED);
     return () => clearInterval(iv);
-  }, [text, speed, onComplete]);
+  }, [text, onComplete]);
 
   return (
-    <div className={`font-mono text-sm md:text-base ${text.startsWith('  [OK]') ? 'text-primary/80' : text.startsWith('>') ? 'text-primary' : 'text-muted-foreground'}`}>
+    <div className={`font-mono text-xs leading-5 ${
+      text.startsWith('  [OK]') ? 'text-emerald-400/85'
+      : text.startsWith('>') ? 'text-primary'
+      : 'text-muted-foreground/70'
+    }`}>
       {displayed || '\u00A0'}
     </div>
   );
 };
 
 const OrbPowerUp = ({ progress }: { progress: number }) => {
-  const orbAlpha = progress / 100;
-  const rings = [0.6, 0.75, 0.9, 1.05];
+  const a = progress / 100;
   return (
-    <div className="flex flex-col items-center gap-6 my-4">
-      <div className="relative w-32 h-32 flex items-center justify-center">
-        {rings.map((scale, i) => (
+    <div className="flex flex-col items-center gap-4 my-6">
+      <div className="relative w-28 h-28 flex items-center justify-center">
+        {[0.62, 0.78, 0.92, 1.08].map((scale, i) => (
           <div
             key={i}
             className="absolute rounded-full border"
             style={{
-              width: `${scale * 100}%`,
-              height: `${scale * 100}%`,
-              borderColor: `rgba(66,153,225,${orbAlpha * (0.4 - i * 0.05)})`,
-              animation: `rotate-ring ${8 + i * 4}s linear infinite ${i % 2 === 1 ? 'reverse' : ''}`,
-              opacity: orbAlpha,
+              width: `${scale * 100}%`, height: `${scale * 100}%`,
+              borderColor: `rgba(66,153,225,${a * (0.38 - i * 0.06)})`,
+              animation: `rotate-ring ${9 + i*4}s linear infinite ${i%2===1?'reverse':''}`,
+              opacity: a,
             }}
           />
         ))}
         <div
           className="absolute rounded-full transition-all duration-300"
           style={{
-            width: '55%',
-            height: '55%',
-            background: `radial-gradient(circle at 35% 35%, #93c5fd, #3b82f6)`,
-            boxShadow: `0 0 ${orbAlpha * 40}px rgba(59,130,246,${orbAlpha * 0.8}), 0 0 ${orbAlpha * 80}px rgba(59,130,246,${orbAlpha * 0.4})`,
-            opacity: orbAlpha,
+            width: '54%', height: '54%',
+            background: 'radial-gradient(circle at 32% 32%, #93c5fd, #3b82f6)',
+            boxShadow: `0 0 ${a*38}px rgba(59,130,246,${a*0.8}), 0 0 ${a*75}px rgba(59,130,246,${a*0.35})`,
+            opacity: a,
           }}
         />
-        <div
-          className="absolute w-5 h-5 rounded-full bg-white"
-          style={{ opacity: orbAlpha * 0.9 }}
-        />
+        <div className="absolute w-4 h-4 rounded-full bg-white" style={{ opacity: a * 0.88 }} />
       </div>
       <div className="text-center">
-        <div className="text-primary font-mono text-sm tracking-widest mb-1">AI CORE CHARGING</div>
-        <div className="text-primary/60 font-mono text-xs">{Math.floor(orbAlpha * 100)}% POWER</div>
+        <div className="text-primary font-mono text-xs tracking-widest uppercase">AI CORE</div>
+        <div className="text-primary/55 font-mono text-[10px]">{Math.floor(a*100)}% POWER</div>
       </div>
     </div>
   );
 };
 
 export const BootSequence = () => {
-  const [lineIndex, setLineIndex] = useState(0);
-  const [visibleLines, setVisibleLines] = useState<string[]>([]);
-  const [stage, setStage] = useState<'lines' | 'orb' | 'progress' | 'ready' | 'flash' | 'done'>('lines');
-  const [progress, setProgress] = useState(0);
-  const [flash, setFlash] = useState(false);
-  const [isVisible] = useState(() => localStorage.getItem('synapse-booted') !== 'true');
-  const { playBoot, playSuccess } = useAudio();
-  const containerRef = useRef<HTMLDivElement>(null);
-  const mounted = useRef(true);
+  const [lineIndex, setLineIndex]     = useState(0);
+  const [visibleLines, setVisible]    = useState<string[]>([]);
+  const [stage, setStage]             = useState<'lines'|'orb'|'progress'|'ready'|'done'>('lines');
+  const [progress, setProgress]       = useState(0);
+  const [flash, setFlash]             = useState(false);
+  const [isVisible]                   = useState(() => localStorage.getItem('synapse-booted') !== 'true');
+  const { playBoot, playSuccess }      = useAudio();
+  const containerRef                   = useRef<HTMLDivElement>(null);
+  const alive                          = useRef(true);
 
-  useEffect(() => {
-    mounted.current = true;
-    return () => { mounted.current = false; };
-  }, []);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
-  useEffect(() => {
-    if (!isVisible) return;
-    playBoot();
-  }, [isVisible, playBoot]);
+  useEffect(() => { if (isVisible) playBoot(); }, [isVisible, playBoot]);
 
+  // Advance through typed lines
   useEffect(() => {
     if (!isVisible || stage !== 'lines') return;
     if (lineIndex >= BOOT_LINES.length) {
-      setTimeout(() => { if (mounted.current) setStage('orb'); }, 300);
-      return;
+      const t = setTimeout(() => { if (alive.current) setStage('orb'); }, 250);
+      return () => clearTimeout(t);
     }
     const line = BOOT_LINES[lineIndex];
-    const charTime = line.text.length * 35 + line.delay + 100;
-    setVisibleLines(prev => [...prev, line.text]);
-    const timer = setTimeout(() => {
-      if (mounted.current) setLineIndex(i => i + 1);
-    }, charTime);
-    return () => clearTimeout(timer);
+    const wait = line.text.length * CHAR_SPEED + line.delay + 80;
+    setVisible(p => [...p, line.text]);
+    const t = setTimeout(() => { if (alive.current) setLineIndex(i => i + 1); }, wait);
+    return () => clearTimeout(t);
   }, [isVisible, stage, lineIndex]);
 
+  // Orb power-up → progress
   useEffect(() => {
     if (!isVisible || stage !== 'orb') return;
-    const timer = setTimeout(async () => {
-      if (!mounted.current) return;
+    const t = setTimeout(async () => {
+      if (!alive.current) return;
       setStage('progress');
-      for (let i = 0; i <= 100; i += 2) {
-        if (!mounted.current) return;
-        await new Promise(r => setTimeout(r, 40));
+      for (let i = 0; i <= 100; i += 3) {
+        if (!alive.current) return;
+        await new Promise(r => setTimeout(r, 30));
         setProgress(i);
       }
-      if (!mounted.current) return;
+      if (!alive.current) return;
+      setProgress(100);
       setStage('ready');
       playSuccess();
-      await new Promise(r => setTimeout(r, 1200));
-      if (!mounted.current) return;
+      await new Promise(r => setTimeout(r, 900));
+      if (!alive.current) return;
       setFlash(true);
-      await new Promise(r => setTimeout(r, 180));
-      if (!mounted.current) return;
-      handleComplete();
-    }, 2200);
-    return () => clearTimeout(timer);
+      await new Promise(r => setTimeout(r, 160));
+      if (!alive.current) return;
+      complete();
+    }, 1600);
+    return () => clearTimeout(t);
   }, [isVisible, stage, playSuccess]);
 
   useEffect(() => {
-    if (containerRef.current) {
-      containerRef.current.scrollTop = containerRef.current.scrollHeight;
-    }
+    containerRef.current?.scrollTo({ top: containerRef.current.scrollHeight, behavior: 'smooth' });
   }, [visibleLines, stage]);
 
-  const handleComplete = () => {
+  const complete = () => {
     localStorage.setItem('synapse-booted', 'true');
     setStage('done');
   };
@@ -169,106 +154,105 @@ export const BootSequence = () => {
   return (
     <AnimatePresence>
       <motion.div
+        key="boot"
         initial={{ opacity: 1 }}
-        exit={{ opacity: 0, scale: 1.04 }}
-        transition={{ duration: 1.0, ease: 'easeInOut' }}
-        className="fixed inset-0 z-[9999] bg-black font-mono flex flex-col overflow-hidden"
+        exit={{ opacity: 0 }}
+        transition={{ duration: 0.7 }}
+        className="fixed inset-0 z-[9999] bg-[#010208] font-mono flex flex-col overflow-hidden"
       >
-        {/* Flash overlay */}
+        {/* White flash */}
         <div
           className="absolute inset-0 bg-white z-50 pointer-events-none transition-opacity duration-150"
-          style={{ opacity: flash ? 1 : 0 }}
+          style={{ opacity: flash ? 0.92 : 0 }}
         />
 
-        {/* Scanline overlay */}
+        {/* Static scanlines */}
         <div
-          className="absolute inset-0 z-10 pointer-events-none opacity-30"
-          style={{
-            background: 'repeating-linear-gradient(0deg, transparent, transparent 3px, rgba(0,255,0,0.02) 3px, rgba(0,255,0,0.02) 4px)'
-          }}
+          className="absolute inset-0 z-10 pointer-events-none"
+          style={{ background: 'repeating-linear-gradient(0deg, transparent, transparent 3px, rgba(0,255,0,0.015) 3px, rgba(0,255,0,0.015) 4px)' }}
         />
 
-        {/* Moving scan line */}
+        {/* Moving scan beam */}
         <motion.div
-          className="absolute left-0 right-0 h-px bg-primary/20 z-10 pointer-events-none"
+          className="absolute left-0 right-0 h-[2px] pointer-events-none z-20"
+          style={{ background: 'linear-gradient(to right, transparent, rgba(66,153,225,0.15), transparent)' }}
           animate={{ top: ['0%', '100%'] }}
-          transition={{ duration: 4, repeat: Infinity, ease: 'linear' }}
+          transition={{ duration: 5, repeat: Infinity, ease: 'linear' }}
         />
 
-        <div className="relative z-20 flex flex-col h-full p-6 md:p-12">
+        <div className="relative z-30 flex flex-col h-full p-5 md:p-10">
           {/* Header */}
-          <div className="border-b border-primary/20 pb-4 mb-6 flex justify-between items-center">
-            <span className="text-primary text-xs tracking-[0.4em] uppercase">SYNAPSE SHADOW BOOT LOADER v3.0</span>
-            <span className="text-primary/40 text-xs font-mono">{new Date().toISOString().slice(0,19)}</span>
+          <div className="border-b border-primary/18 pb-3 mb-5 flex justify-between items-center flex-shrink-0">
+            <span className="text-primary/90 text-[10px] tracking-[0.35em] uppercase font-bold">
+              SYNAPSE SHADOW BOOT LOADER v3.0
+            </span>
+            <span className="text-primary/35 text-[10px] font-mono tabular-nums">
+              {new Date().toISOString().slice(0, 19)}
+            </span>
           </div>
 
-          {/* Boot lines */}
+          {/* Lines scroll area */}
           <div
             ref={containerRef}
-            className="flex-1 overflow-hidden flex flex-col gap-0.5 max-h-[45vh] md:max-h-[50vh]"
-            style={{ maskImage: 'linear-gradient(to bottom, transparent 0%, black 8%, black 92%, transparent 100%)' }}
+            className="flex-1 overflow-y-auto flex flex-col gap-0.5 min-h-0"
+            style={{ maskImage: 'linear-gradient(to bottom, transparent 0%, black 6%, black 94%, transparent 100%)' }}
           >
             {visibleLines.map((line, i) => (
               <div
                 key={i}
-                className={`text-xs md:text-sm font-mono leading-relaxed ${
+                className={`text-xs leading-5 font-mono ${
                   line.startsWith('  [OK]') ? 'text-emerald-400/80'
                   : line.startsWith('>') ? 'text-primary'
                   : line === '' ? 'h-2'
-                  : 'text-muted-foreground'
+                  : 'text-muted-foreground/65'
                 }`}
               >
                 {line || '\u00A0'}
               </div>
             ))}
             {stage === 'lines' && lineIndex < BOOT_LINES.length && (
-              <TypeLine
-                text={BOOT_LINES[lineIndex]?.text ?? ''}
-                speed={28}
-                onComplete={() => {}}
-              />
+              <TypeLine text={BOOT_LINES[lineIndex]?.text ?? ''} onComplete={() => {}} />
             )}
           </div>
 
-          {/* Orb power-up stage */}
+          {/* Orb */}
           {(stage === 'orb' || stage === 'progress' || stage === 'ready') && (
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="mt-4"
-            >
+            <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="flex-shrink-0 mt-4">
               <OrbPowerUp progress={stage === 'orb' ? 0 : stage === 'ready' ? 100 : progress} />
             </motion.div>
           )}
 
           {/* Progress bar */}
           {(stage === 'progress' || stage === 'ready') && (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              className="mt-6"
-            >
-              <div className="flex justify-between mb-2 text-xs font-mono text-primary/70">
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="mt-4 flex-shrink-0">
+              <div className="flex justify-between mb-1.5 text-[10px] font-mono text-primary/65 uppercase tracking-wider">
                 <span>SYSTEM INITIALIZATION</span>
-                <span>{progress}%</span>
+                <span className="tabular-nums">{Math.min(progress, 100)}%</span>
               </div>
-              <div className="w-full h-1.5 bg-primary/10 rounded overflow-hidden border border-primary/20">
+              <div className="w-full h-[3px] bg-primary/10 rounded-full overflow-hidden border border-primary/15">
                 <motion.div
-                  className="h-full bg-gradient-to-r from-primary to-secondary"
-                  style={{ width: `${progress}%` }}
+                  className="h-full rounded-full relative overflow-hidden"
+                  style={{
+                    width: `${Math.min(progress, 100)}%`,
+                    background: 'linear-gradient(to right, hsl(var(--primary)), hsl(var(--secondary)))',
+                    boxShadow: '0 0 8px hsl(var(--primary)/0.6)',
+                  }}
                   transition={{ ease: 'linear' }}
-                />
+                >
+                  <div className="absolute inset-0 bg-white/25 translate-x-[-100%] animate-shimmer" />
+                </motion.div>
               </div>
+
               {stage === 'ready' && (
                 <motion.div
-                  initial={{ opacity: 0, scale: 0.9 }}
+                  initial={{ opacity: 0, scale: 0.88 }}
                   animate={{ opacity: 1, scale: 1 }}
                   className="mt-8 text-center"
                 >
-                  <div className="text-3xl md:text-5xl font-black text-primary neon-text-intense tracking-widest animate-flicker">
+                  <div className="text-2xl md:text-4xl font-black text-primary neon-text-intense tracking-[0.2em] animate-flicker uppercase">
                     ACCESS GRANTED
                   </div>
-                  <div className="text-sm text-primary/50 font-mono tracking-widest mt-2 uppercase">
+                  <div className="text-xs text-primary/45 font-mono tracking-widest mt-2 uppercase">
                     Welcome, Operative.
                   </div>
                 </motion.div>
@@ -277,9 +261,10 @@ export const BootSequence = () => {
           )}
         </div>
 
+        {/* Skip button */}
         <button
-          onClick={handleComplete}
-          className="absolute bottom-6 right-6 text-xs text-primary/30 hover:text-primary transition-colors uppercase tracking-widest font-mono z-30"
+          onClick={complete}
+          className="absolute bottom-5 right-5 text-[10px] text-primary/28 hover:text-primary/65 transition-colors uppercase tracking-widest font-mono z-40"
         >
           [skip sequence]
         </button>
