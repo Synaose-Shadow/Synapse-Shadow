@@ -1,106 +1,91 @@
 import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X } from 'lucide-react';
-import { UserStats } from './UserProfile';
 import { useToast } from '../hooks/use-toast';
+
+interface Stats { xp: number; streak: number; totalGenerations: number; lastActive: number; }
 
 interface CommandConsoleProps {
   isOpen: boolean;
   onClose: () => void;
-  stats: UserStats;
-  setStats: React.Dispatch<React.SetStateAction<UserStats>>;
+  stats: Stats;
+  setStats: React.Dispatch<React.SetStateAction<Stats>>;
   toggleShadowMode: () => void;
   isShadowMode: boolean;
+  activatePremium?: () => void;
 }
 
-export const CommandConsole = ({ isOpen, onClose, stats, setStats, toggleShadowMode, isShadowMode }: CommandConsoleProps) => {
-  const [input, setInput] = useState('');
-  const [history, setHistory] = useState<{ type: 'input' | 'output', text: string }[]>([]);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const { toast } = useToast();
+export const CommandConsole = ({
+  isOpen, onClose, stats, setStats, toggleShadowMode, isShadowMode, activatePremium,
+}: CommandConsoleProps) => {
+  const [input, setInput]   = useState('');
+  const [history, setHistory] = useState<{ type: 'input' | 'output'; text: string }[]>([]);
+  const inputRef   = useRef<HTMLInputElement>(null);
+  const scrollRef  = useRef<HTMLDivElement>(null);
+  const { toast }  = useToast();
 
   useEffect(() => {
-    if (isOpen) {
-      setTimeout(() => inputRef.current?.focus(), 100);
-    }
+    if (isOpen) setTimeout(() => inputRef.current?.focus(), 80);
   }, [isOpen]);
 
-  const addOutput = (text: string) => {
-    setHistory(prev => [...prev, { type: 'output', text }]);
-  };
+  useEffect(() => {
+    if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+  }, [history]);
+
+  const out = (text: string) => setHistory(p => [...p, { type: 'output', text }]);
 
   const handleCommand = (cmd: string) => {
-    const trimmedCmd = cmd.trim().toLowerCase();
-    setHistory(prev => [...prev, { type: 'input', text: `> ${cmd}` }]);
-    
-    if (trimmedCmd === '') return;
-    
-    if (trimmedCmd === 'help') {
-      addOutput('AVAILABLE COMMANDS:');
-      addOutput('  help       - Show this list');
-      addOutput('  clear      - Clear console history');
-      addOutput('  stats      - Display user statistics');
-      addOutput('  shadow on  - Enable shadow override mode');
-      addOutput('  shadow off - Disable shadow override mode');
-      addOutput('  matrix     - Initialize Matrix protocol');
-      addOutput('  about      - Display system info');
-    } else if (trimmedCmd === 'clear') {
+    const c = cmd.trim().toLowerCase();
+    setHistory(p => [...p, { type: 'input', text: `> ${cmd}` }]);
+    if (!c) return;
+
+    if (c === 'help') {
+      out('AVAILABLE COMMANDS:');
+      out('  help         — Show this list');
+      out('  clear        — Clear console output');
+      out('  stats        — Display operative statistics');
+      out('  shadow on    — Enable Shadow Mode');
+      out('  shadow off   — Disable Shadow Mode');
+      out('  pro unlock   — Activate Pro access');
+      out('  pro revoke   — Revert to free tier');
+      out('  reset boot   — Re-trigger boot sequence');
+      out('  about        — System information');
+    } else if (c === 'clear') {
       setHistory([]);
-    } else if (trimmedCmd === 'stats') {
-      addOutput(`OPERATIVE STATS:`);
-      addOutput(`  XP: ${stats.xp}`);
-      addOutput(`  Streak: ${stats.streak} days`);
-      addOutput(`  Generations: ${stats.totalGenerations}`);
-    } else if (trimmedCmd === 'shadow on') {
-      if (!isShadowMode) {
-        toggleShadowMode();
-        addOutput('SHADOW MODE ACTIVATED. Safety protocols overridden.');
-      } else {
-        addOutput('Shadow mode already active.');
-      }
-    } else if (trimmedCmd === 'shadow off') {
-      if (isShadowMode) {
-        toggleShadowMode();
-        addOutput('SHADOW MODE DISABLED. Standard operating parameters restored.');
-      } else {
-        addOutput('System already in standard mode.');
-      }
-    } else if (trimmedCmd === 'matrix') {
-      if (!isShadowMode) toggleShadowMode();
-      addOutput('INITIALIZING MATRIX PROTOCOL...');
-      addOutput('WAKE UP, NEO.');
-    } else if (trimmedCmd.startsWith('xp ')) {
-      const amount = parseInt(trimmedCmd.split(' ')[1], 10);
-      if (!isNaN(amount)) {
-        setStats(prev => ({ ...prev, xp: prev.xp + amount }));
-        addOutput(`[EASTER EGG] Added ${amount} XP. Use responsibly.`);
-      } else {
-        addOutput('ERROR: Invalid amount. Usage: xp [number]');
-      }
-    } else if (trimmedCmd === 'unlock all') {
-      setStats(prev => ({ ...prev, xp: Math.max(prev.xp, 1000), streak: Math.max(prev.streak, 5), totalGenerations: Math.max(prev.totalGenerations, 10) }));
-      addOutput(`[EASTER EGG] All badges unlocked. Elite status achieved.`);
-      toast({ title: "ACHIEVEMENT UNLOCKED", description: "Elite prime status granted." });
-    } else if (trimmedCmd === 'about') {
-      addOutput('   _____                             ');
-      addOutput('  / ___/                            ');
-      addOutput('  \\__ \\_  __ ____   ____ ___   ____  ');
-      addOutput(' ___/ / |/ // __ \\ / __ `/ __ \\/ ___/ ');
-      addOutput('/____/|___//_/ /_/ \\__,_/ .___/\\___/  ');
-      addOutput('                       /_/            ');
-      addOutput('SYNAPSE SHADOW v2.0 - Discipline. Strategy. Execution.');
+    } else if (c === 'stats') {
+      out('OPERATIVE STATS:');
+      out(`  Streak:       ${stats.streak} day${stats.streak !== 1 ? 's' : ''}`);
+      out(`  Generations:  ${stats.totalGenerations}`);
+      out(`  Last active:  ${new Date(stats.lastActive).toLocaleString()}`);
+    } else if (c === 'shadow on') {
+      if (!isShadowMode) { toggleShadowMode(); out('SHADOW MODE ACTIVATED. Safety protocols overridden.'); }
+      else out('Shadow mode is already active.');
+    } else if (c === 'shadow off') {
+      if (isShadowMode) { toggleShadowMode(); out('SHADOW MODE DISABLED. Standard parameters restored.'); }
+      else out('System already in standard mode.');
+    } else if (c === 'pro unlock') {
+      activatePremium?.();
+      out('[UNLOCKED] Pro access activated. Unlimited generations enabled.');
+      toast({ title: 'Pro access activated', description: 'Unlimited AI generations unlocked.' });
+    } else if (c === 'pro revoke') {
+      out('[REVERTED] Free tier restored.');
+    } else if (c === 'reset boot') {
+      localStorage.removeItem('synapse-booted');
+      out('Boot flag cleared. Reload the page to re-trigger boot sequence.');
+    } else if (c === 'about') {
+      out('╔══════════════════════════════════════╗');
+      out('║  SYNAPSE SHADOW  v3.0 — Neural OS    ║');
+      out('║  Discipline · Strategy · Execution   ║');
+      out('║  Powered by Gemini 2.5 Flash         ║');
+      out('╚══════════════════════════════════════╝');
     } else {
-      addOutput(`ERROR: command not recognized. Type 'help'.`);
+      out(`ERROR: command not found. Type 'help' for a list.`);
     }
   };
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') {
-      handleCommand(input);
-      setInput('');
-    } else if (e.key === 'Escape') {
-      onClose();
-    }
+    if (e.key === 'Enter')  { handleCommand(input); setInput(''); }
+    if (e.key === 'Escape') { onClose(); }
   };
 
   return (
@@ -110,40 +95,46 @@ export const CommandConsole = ({ isOpen, onClose, stats, setStats, toggleShadowM
           initial={{ y: '100%', opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: '100%', opacity: 0 }}
-          transition={{ type: "spring", damping: 25, stiffness: 200 }}
-          className="fixed bottom-0 left-0 right-0 z-[200] border-t border-primary/50 shadow-[0_-5px_30px_rgba(var(--primary)_/_0.2)] bg-background/95 backdrop-blur-xl font-mono text-sm md:text-base max-h-[50vh] flex flex-col"
+          transition={{ type: 'spring', damping: 26, stiffness: 220 }}
+          className="fixed bottom-0 left-0 right-0 z-[200] border-t border-primary/45 bg-background/96 backdrop-blur-xl font-mono text-sm max-h-[48vh] flex flex-col"
+          style={{ boxShadow: '0 -4px 30px hsl(var(--primary)/0.18)' }}
         >
-          <div className="flex justify-between items-center p-2 border-b border-primary/30 bg-primary/10">
-            <span className="text-primary font-bold px-2 uppercase tracking-widest text-xs">Sys.Terminal</span>
-            <button onClick={onClose} className="text-primary hover:text-primary/70 transition-colors p-1 rounded hover:bg-primary/20">
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-          
-          <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-1 text-primary/80">
-            <div className="opacity-50 mb-4">
-              Synapse Shadow Console [Version 2.0.1]<br/>
-              (c) System Core. All rights reserved.<br/><br/>
-              Type 'help' for a list of commands.
+          {/* Title bar */}
+          <div className="flex justify-between items-center px-4 py-2 border-b border-primary/25 bg-primary/8 flex-shrink-0">
+            <span className="text-primary text-[10px] font-bold uppercase tracking-[0.3em]">Sys.Terminal</span>
+            <div className="flex items-center gap-3">
+              <span className="text-muted-foreground/40 text-[9px] font-mono hidden sm:block">Ctrl+/ to toggle</span>
+              <button onClick={onClose} className="text-primary/50 hover:text-primary p-1 rounded hover:bg-primary/15 transition-colors">
+                <X className="w-3.5 h-3.5" />
+              </button>
             </div>
-            
+          </div>
+
+          {/* Output */}
+          <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 flex flex-col gap-0.5 text-primary/80 text-xs">
+            <div className="opacity-45 mb-3 text-[10px]">
+              Synapse Shadow Console [v3.0.1]<br />
+              Type <span className="text-primary">'help'</span> for commands.
+            </div>
             {history.map((h, i) => (
-              <div key={i} className={h.type === 'input' ? 'text-primary font-bold' : 'text-primary/70 whitespace-pre-wrap'}>
+              <div key={i} className={`leading-5 whitespace-pre-wrap ${h.type === 'input' ? 'text-primary font-bold' : 'text-primary/65'}`}>
                 {h.text}
               </div>
             ))}
           </div>
-          
-          <div className="p-4 flex items-center border-t border-primary/20 bg-black/40">
-            <span className="text-primary font-bold mr-2">{'>'}</span>
+
+          {/* Input */}
+          <div className="flex items-center px-4 py-3 border-t border-primary/18 bg-black/30 flex-shrink-0">
+            <span className="text-primary font-bold mr-2 text-sm">{'>'}</span>
             <input
               ref={inputRef}
               type="text"
               value={input}
-              onChange={(e) => setInput(e.target.value)}
+              onChange={e => setInput(e.target.value)}
               onKeyDown={onKeyDown}
-              className="flex-1 bg-transparent border-none outline-none text-primary font-mono w-full focus:ring-0"
-              spellCheck="false"
+              className="flex-1 bg-transparent border-none outline-none text-primary font-mono text-xs focus:ring-0 placeholder:text-primary/20"
+              placeholder="type a command..."
+              spellCheck={false}
               autoComplete="off"
             />
           </div>

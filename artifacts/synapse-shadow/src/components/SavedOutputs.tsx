@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Trash2, Copy, Archive, Share2, ChevronDown, ChevronUp, Filter } from 'lucide-react';
+import { Trash2, Copy, Archive, Share2, ChevronDown, ChevronUp, Filter, Star } from 'lucide-react';
 import { useToast } from '../hooks/use-toast';
 
 export interface SavedOutput {
@@ -8,187 +8,148 @@ export interface SavedOutput {
   toolName: string;
   content: string;
   timestamp: number;
+  isFavorite?: boolean;
 }
 
 interface SavedOutputsProps {
   outputs: SavedOutput[];
   onDelete: (id: string) => void;
+  onToggleFavorite: (id: string) => void;
   onClearAll: () => void;
 }
 
-const TOOL_COLORS: Record<string, { bg: string; text: string; border: string; glow: string }> = {
-  'Quote Generator':  { bg: 'bg-blue-500/10',    text: 'text-blue-400',    border: 'border-blue-500/25',  glow: 'rgba(59,130,246,0.2)' },
-  'Caption Generator':{ bg: 'bg-purple-500/10',  text: 'text-purple-400',  border: 'border-purple-500/25',glow: 'rgba(168,85,247,0.2)' },
-  'Study Assistant':  { bg: 'bg-cyan-500/10',     text: 'text-cyan-400',    border: 'border-cyan-500/25',  glow: 'rgba(6,182,212,0.2)'  },
-  'Idea Generator':   { bg: 'bg-emerald-500/10',  text: 'text-emerald-400', border: 'border-emerald-500/25',glow: 'rgba(16,185,129,0.2)'},
+const TOOL_STYLES: Record<string, { badge: string; glow: string }> = {
+  'Quote Generator':   { badge: 'text-blue-400 border-blue-500/30 bg-blue-500/8',   glow: '0 0 0 1px rgba(59,130,246,0.06) inset' },
+  'Caption Generator': { badge: 'text-purple-400 border-purple-500/30 bg-purple-500/8', glow: '0 0 0 1px rgba(168,85,247,0.06) inset' },
+  'Study Assistant':   { badge: 'text-cyan-400 border-cyan-500/30 bg-cyan-500/8',   glow: '0 0 0 1px rgba(6,182,212,0.06) inset' },
+  'Idea Generator':    { badge: 'text-emerald-400 border-emerald-500/30 bg-emerald-500/8', glow: '0 0 0 1px rgba(16,185,129,0.06) inset' },
 };
 
 function relativeTime(ts: number): string {
-  const diff = Date.now() - ts;
-  const m = Math.floor(diff / 60000);
-  const h = Math.floor(diff / 3600000);
-  const d = Math.floor(diff / 86400000);
+  const d = Date.now() - ts;
+  const m = Math.floor(d / 60000);
   if (m < 1)  return 'just now';
   if (m < 60) return `${m}m ago`;
+  const h = Math.floor(d / 3600000);
   if (h < 24) return `${h}h ago`;
-  if (d < 7)  return `${d}d ago`;
-  return new Date(ts).toLocaleDateString();
+  const dy = Math.floor(d / 86400000);
+  return dy < 7 ? `${dy}d ago` : new Date(ts).toLocaleDateString();
 }
 
-const TOOLS = ['All', 'Quote Generator', 'Caption Generator', 'Study Assistant', 'Idea Generator'];
+function exportCard(toolLabel: string, content: string) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1080; canvas.height = 1080;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#03040d'; ctx.fillRect(0, 0, 1080, 1080);
+  const grd = ctx.createRadialGradient(540, 540, 0, 540, 540, 580);
+  grd.addColorStop(0, 'rgba(59,130,246,0.1)'); grd.addColorStop(0.5, 'rgba(139,92,246,0.04)'); grd.addColorStop(1, 'transparent');
+  ctx.fillStyle = grd; ctx.fillRect(0, 0, 1080, 1080);
+  [[90,90,1,1],[990,90,-1,1],[90,990,1,-1],[990,990,-1,-1]].forEach(([cx,cy,dx,dy]) => {
+    ctx.strokeStyle = 'rgba(99,179,237,0.38)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + dx*32, cy); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx, cy + dy*32); ctx.stroke();
+  });
+  const bw = 300, bh = 32;
+  ctx.fillStyle = 'rgba(59,130,246,0.1)'; ctx.strokeStyle = 'rgba(99,179,237,0.42)'; ctx.lineWidth = 1;
+  ctx.fillRect((1080-bw)/2, 88, bw, bh); ctx.strokeRect((1080-bw)/2, 88, bw, bh);
+  ctx.fillStyle = '#93c5fd'; ctx.font = 'bold 12px monospace'; ctx.textAlign = 'center';
+  ctx.fillText(toolLabel.toUpperCase(), 540, 110);
+  ctx.strokeStyle = 'rgba(99,179,237,0.14)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(110, 150); ctx.lineTo(970, 150); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(110, 870); ctx.lineTo(970, 870); ctx.stroke();
+  ctx.font = '22px monospace'; ctx.textAlign = 'center';
+  const words = content.replace(/\n/g,' ').split(' ');
+  const lines: string[] = []; let cur = '';
+  for (const w of words) {
+    const t = cur ? cur+' '+w : w;
+    if (ctx.measureText(t).width > 830 && cur) { lines.push(cur); cur = w; } else cur = t;
+  }
+  if (cur) lines.push(cur);
+  const disp = lines.slice(0, 15); const lh = 48;
+  const sy = Math.max(200, 540 - (disp.length*lh)/2);
+  disp.forEach((l, i) => { ctx.fillStyle = `rgba(226,232,240,${1-i*0.012})`; ctx.fillText(l, 540, sy+i*lh, 830); });
+  ctx.fillStyle = '#63b3ed'; ctx.shadowColor = 'rgba(99,179,237,0.65)'; ctx.shadowBlur = 12;
+  ctx.font = 'bold 18px monospace'; ctx.fillText('SYNAPSE SHADOW', 540, 918); ctx.shadowBlur = 0;
+  ctx.fillStyle = 'rgba(99,179,237,0.38)'; ctx.font = '12px monospace';
+  ctx.fillText('Discipline  ·  Strategy  ·  Execution', 540, 942);
+  const a = document.createElement('a');
+  a.download = `synapse-${toolLabel.toLowerCase().replace(/\s+/g,'-')}-${Date.now()}.png`;
+  a.href = canvas.toDataURL('image/png'); a.click();
+}
 
-const OutputCard = ({ item, onDelete }: { item: SavedOutput; onDelete: () => void }) => {
+const FILTER_OPTIONS = ['All', 'Favorites', 'Quote Generator', 'Caption Generator', 'Study Assistant', 'Idea Generator'];
+
+const OutputCard = ({
+  item, onDelete, onToggleFavorite,
+}: { item: SavedOutput; onDelete: () => void; onToggleFavorite: () => void }) => {
   const { toast } = useToast();
   const [expanded, setExpanded] = useState(false);
-  const colors = TOOL_COLORS[item.toolName] ?? TOOL_COLORS['Quote Generator'];
-  const preview = item.content.slice(0, 160);
-  const needsTruncate = item.content.length > 160;
+  const styles = TOOL_STYLES[item.toolName] ?? TOOL_STYLES['Quote Generator'];
+  const preview = item.content.slice(0, 180);
+  const needsTrunc = item.content.length > 180;
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(item.content);
-    toast({ title: "Copied to clipboard" });
-  };
-
-  const handleExport = () => {
-    const canvas = document.createElement('canvas');
-    canvas.width = 1080;
-    canvas.height = 1080;
-    const ctx = canvas.getContext('2d')!;
-
-    // Background
-    ctx.fillStyle = '#03040d';
-    ctx.fillRect(0, 0, 1080, 1080);
-
-    // Gradient overlay
-    const grd = ctx.createRadialGradient(540, 540, 0, 540, 540, 620);
-    grd.addColorStop(0, 'rgba(59,130,246,0.1)');
-    grd.addColorStop(0.5, 'rgba(139,92,246,0.05)');
-    grd.addColorStop(1, 'transparent');
-    ctx.fillStyle = grd;
-    ctx.fillRect(0, 0, 1080, 1080);
-
-    // Corner accents
-    [[80,80,1,1],[1000,80,-1,1],[80,1000,1,-1],[1000,1000,-1,-1]].forEach(([cx,cy,dx,dy]) => {
-      ctx.strokeStyle = 'rgba(99,179,237,0.45)';
-      ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + dx*36, cy); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx, cy + dy*36); ctx.stroke();
-    });
-
-    // Tool badge
-    ctx.fillStyle = 'rgba(59,130,246,0.12)';
-    ctx.strokeStyle = 'rgba(99,179,237,0.5)';
-    ctx.lineWidth = 1;
-    const bw = 280, bh = 34;
-    ctx.fillRect((1080-bw)/2, 88, bw, bh);
-    ctx.strokeRect((1080-bw)/2, 88, bw, bh);
-    ctx.fillStyle = '#93c5fd';
-    ctx.font = 'bold 13px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText(item.toolName.toUpperCase(), 540, 111);
-
-    // Dividers
-    ctx.strokeStyle = 'rgba(99,179,237,0.18)';
-    ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(100, 152); ctx.lineTo(980, 152); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(100, 870); ctx.lineTo(980, 870); ctx.stroke();
-
-    // Content
-    ctx.fillStyle = '#e2e8f0';
-    ctx.font = '23px monospace';
-    ctx.textAlign = 'center';
-    const words = item.content.replace(/\n/g,' ').split(' ');
-    const lines: string[] = [];
-    let cur = '';
-    for (const w of words) {
-      const test = cur ? cur + ' ' + w : w;
-      if (ctx.measureText(test).width > 840 && cur) { lines.push(cur); cur = w; }
-      else cur = test;
-    }
-    if (cur) lines.push(cur);
-    const display = lines.slice(0, 16);
-    const lh = 50;
-    const startY = Math.max(210, 540 - (display.length * lh) / 2);
-    display.forEach((l, i) => {
-      ctx.fillStyle = `rgba(226,232,240,${1 - i * 0.012})`;
-      ctx.fillText(l, 540, startY + i * lh, 840);
-    });
-
-    // Branding
-    ctx.fillStyle = '#63b3ed';
-    ctx.shadowColor = 'rgba(99,179,237,0.7)';
-    ctx.shadowBlur = 14;
-    ctx.font = 'bold 19px monospace';
-    ctx.fillText('SYNAPSE SHADOW', 540, 920);
-    ctx.shadowBlur = 0;
-    ctx.fillStyle = 'rgba(99,179,237,0.4)';
-    ctx.font = '12px monospace';
-    ctx.fillText('Discipline  ·  Strategy  ·  Execution', 540, 944);
-
-    const a = document.createElement('a');
-    a.download = `synapse-${item.toolName.toLowerCase().replace(/\s/g,'-')}-${item.id}.png`;
-    a.href = canvas.toDataURL('image/png');
-    a.click();
-    toast({ title: "Card exported" });
-  };
+  const copy = () => { navigator.clipboard.writeText(item.content); toast({ title: 'Copied' }); };
+  const share = () => { exportCard(item.toolName, item.content); toast({ title: 'Card exported' }); };
 
   return (
     <motion.div
       layout
-      initial={{ opacity: 0, y: 16, scale: 0.96 }}
+      initial={{ opacity: 0, y: 14, scale: 0.97 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.94 }}
-      transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
-      className="glass-card rounded-xl flex flex-col group relative overflow-hidden"
-      style={{ boxShadow: `0 0 0 1px rgba(255,255,255,0.02) inset` }}
+      exit={{ opacity: 0, scale: 0.95 }}
+      transition={{ duration: 0.3, ease: [0.16,1,0.3,1] }}
+      className={`glass-card rounded-xl flex flex-col group relative overflow-hidden transition-all ${item.isFavorite ? 'border-yellow-400/25' : ''}`}
+      style={item.isFavorite ? { boxShadow: '0 0 0 1px rgba(234,179,8,0.12) inset, 0 0 20px rgba(234,179,8,0.04)' } : {}}
     >
-      {/* Top accent */}
-      <div className={`h-px w-full bg-gradient-to-r from-transparent via-[${colors.glow}] to-transparent`} />
+      {/* Top micro-accent */}
+      {item.isFavorite && (
+        <div className="h-px bg-gradient-to-r from-transparent via-yellow-400/40 to-transparent" />
+      )}
 
       <div className="p-4 flex flex-col gap-3 flex-1">
         {/* Header */}
         <div className="flex items-center justify-between gap-2">
-          <span className={`text-[9px] font-bold uppercase tracking-widest px-2.5 py-1 rounded-full border ${colors.bg} ${colors.text} ${colors.border} flex-shrink-0`}>
+          <span className={`text-[9px] font-bold uppercase tracking-widest px-2.5 py-0.5 rounded-full border flex-shrink-0 ${styles.badge}`}>
             {item.toolName}
           </span>
-          <span className="text-[9px] text-muted-foreground/50 font-mono flex-shrink-0">
-            {relativeTime(item.timestamp)}
-          </span>
+          <div className="flex items-center gap-1.5">
+            <span className="text-[9px] text-muted-foreground/40 font-mono">{relativeTime(item.timestamp)}</span>
+            <button
+              onClick={onToggleFavorite}
+              className={`transition-all ${item.isFavorite ? 'text-yellow-400' : 'text-muted-foreground/25 hover:text-yellow-400/50'}`}
+            >
+              <Star className="w-3 h-3" fill={item.isFavorite ? 'currentColor' : 'none'} />
+            </button>
+          </div>
         </div>
 
         {/* Content */}
-        <div className="flex-1 font-mono text-xs leading-relaxed text-foreground/80 whitespace-pre-wrap overflow-hidden">
+        <div className="flex-1 text-xs font-sans leading-relaxed text-foreground/80 whitespace-pre-wrap">
           {expanded ? item.content : preview}
-          {needsTruncate && !expanded && <span className="text-muted-foreground/40">...</span>}
+          {needsTrunc && !expanded && <span className="text-muted-foreground/30">...</span>}
         </div>
 
-        {needsTruncate && (
+        {needsTrunc && (
           <button
             onClick={() => setExpanded(e => !e)}
-            className={`text-[9px] font-mono uppercase tracking-widest ${colors.text} hover:opacity-80 flex items-center gap-1 transition-opacity self-start`}
+            className="text-[9px] font-mono uppercase tracking-widest text-primary/50 hover:text-primary/80 flex items-center gap-1 transition-colors self-start"
           >
             {expanded ? <><ChevronUp className="w-3 h-3" />Less</> : <><ChevronDown className="w-3 h-3" />More</>}
           </button>
         )}
 
         {/* Actions */}
-        <div className="flex gap-1.5 pt-2 border-t border-border/30 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
-          <button
-            onClick={handleCopy}
-            className="flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-lg bg-primary/8 hover:bg-primary/18 text-primary/70 hover:text-primary transition-all text-[9px] font-mono uppercase tracking-wider"
-          >
+        <div className="flex gap-1.5 pt-2 border-t border-border/20 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+          <button onClick={copy}
+            className="flex-1 flex items-center justify-center gap-1 py-1.5 rounded-lg bg-primary/6 hover:bg-primary/14 text-primary/60 hover:text-primary transition-all text-[9px] font-mono uppercase tracking-wider">
             <Copy className="w-3 h-3" />Copy
           </button>
-          <button
-            onClick={handleExport}
-            className="flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-lg bg-secondary/8 hover:bg-secondary/18 text-secondary/70 hover:text-secondary transition-all text-[9px] font-mono uppercase tracking-wider"
-          >
+          <button onClick={share}
+            className="flex-1 flex items-center justify-center gap-1 py-1.5 rounded-lg bg-secondary/6 hover:bg-secondary/14 text-secondary/60 hover:text-secondary transition-all text-[9px] font-mono uppercase tracking-wider">
             <Share2 className="w-3 h-3" />Export
           </button>
-          <button
-            onClick={onDelete}
-            className="px-3 py-1.5 rounded-lg bg-destructive/8 hover:bg-destructive/18 text-destructive/60 hover:text-destructive transition-all"
-          >
+          <button onClick={onDelete}
+            className="px-3 py-1.5 rounded-lg bg-destructive/6 hover:bg-destructive/14 text-destructive/50 hover:text-destructive transition-all">
             <Trash2 className="w-3 h-3" />
           </button>
         </div>
@@ -197,30 +158,30 @@ const OutputCard = ({ item, onDelete }: { item: SavedOutput; onDelete: () => voi
   );
 };
 
-export const SavedOutputs = ({ outputs, onDelete, onClearAll }: SavedOutputsProps) => {
-  const [filter, setFilter] = useState('All');
+export const SavedOutputs = ({ outputs, onDelete, onToggleFavorite, onClearAll }: SavedOutputsProps) => {
+  const [filter, setFilter]       = useState('All');
   const [showFilter, setShowFilter] = useState(false);
 
-  const filtered = filter === 'All' ? outputs : outputs.filter(o => o.toolName === filter);
+  const filtered = filter === 'All' ? outputs
+    : filter === 'Favorites' ? outputs.filter(o => o.isFavorite)
+    : outputs.filter(o => o.toolName === filter);
+
+  const favCount = outputs.filter(o => o.isFavorite).length;
 
   if (outputs.length === 0) {
     return (
       <div className="w-full max-w-6xl mx-auto px-4 py-16" id="data-core">
-        <div className="flex items-center gap-3 mb-8 border-b border-border/30 pb-4">
-          <Archive className="w-5 h-5 text-primary/50" />
-          <h2 className="text-sm font-bold text-primary/70 uppercase tracking-widest">Data Core</h2>
+        <div className="flex items-center gap-3 mb-8 pb-4 border-b border-border/25">
+          <Archive className="w-4 h-4 text-primary/50" />
+          <h2 className="text-xs font-bold text-primary/70 uppercase tracking-widest">Data Core</h2>
         </div>
-        <motion.div
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="glass-card rounded-2xl border-dashed p-16 text-center"
-        >
-          <div className="w-12 h-12 rounded-full bg-primary/8 border border-primary/20 flex items-center justify-center mx-auto mb-4">
-            <Archive className="w-5 h-5 text-primary/40" />
+        <div className="glass-card rounded-2xl border-dashed p-14 text-center">
+          <div className="w-10 h-10 rounded-full bg-primary/8 border border-primary/18 flex items-center justify-center mx-auto mb-3">
+            <Archive className="w-4 h-4 text-primary/35" />
           </div>
-          <p className="text-muted-foreground/60 text-sm font-mono tracking-widest uppercase">Data Core is empty</p>
-          <p className="text-muted-foreground/30 text-xs font-mono mt-1">Generate and save outputs to build your archive</p>
-        </motion.div>
+          <p className="text-xs text-muted-foreground/50 font-mono uppercase tracking-widest">Data Core is empty</p>
+          <p className="text-[10px] text-muted-foreground/25 font-mono mt-1">Generate and save outputs to build your archive</p>
+        </div>
       </div>
     );
   }
@@ -228,36 +189,35 @@ export const SavedOutputs = ({ outputs, onDelete, onClearAll }: SavedOutputsProp
   return (
     <div className="w-full max-w-6xl mx-auto px-4 py-12" id="data-core">
       {/* Header */}
-      <div className="flex items-center justify-between mb-6 pb-4 border-b border-border/30">
+      <div className="flex items-center justify-between mb-5 pb-4 border-b border-border/25">
         <div className="flex items-center gap-3">
-          <div className="p-1.5 rounded-lg bg-primary/10 border border-primary/20">
-            <Archive className="w-4 h-4 text-primary/70" />
+          <div className="p-1.5 rounded-lg bg-primary/8 border border-primary/18">
+            <Archive className="w-3.5 h-3.5 text-primary/60" />
           </div>
           <div>
-            <h2 className="text-sm font-bold text-primary uppercase tracking-widest">Data Core</h2>
-            <p className="text-[9px] text-muted-foreground/50 font-mono uppercase tracking-widest mt-0.5">
-              {outputs.length} item{outputs.length !== 1 ? 's' : ''} saved
+            <h2 className="text-xs font-bold text-primary/80 uppercase tracking-widest">Data Core</h2>
+            <p className="text-[9px] text-muted-foreground/40 font-mono uppercase tracking-widest mt-0.5">
+              {outputs.length} saved · {favCount} starred
             </p>
           </div>
         </div>
-
         <div className="flex items-center gap-3">
           <button
             onClick={() => setShowFilter(s => !s)}
-            className={`flex items-center gap-1.5 text-xs font-mono uppercase tracking-widest transition-colors px-3 py-1.5 rounded-lg border ${
+            className={`flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-widest transition-all px-3 py-1.5 rounded-lg border ${
               showFilter || filter !== 'All'
-                ? 'text-primary bg-primary/10 border-primary/30'
-                : 'text-muted-foreground/50 hover:text-primary border-border/20 hover:border-primary/20'
+                ? 'text-primary bg-primary/8 border-primary/28'
+                : 'text-muted-foreground/40 hover:text-primary/60 border-border/18 hover:border-primary/18'
             }`}
           >
             <Filter className="w-3 h-3" />
-            {filter !== 'All' ? filter.split(' ')[0] : 'Filter'}
+            {filter !== 'All' ? (filter === 'Favorites' ? 'Fav' : filter.split(' ')[0]) : 'Filter'}
           </button>
           <button
             onClick={onClearAll}
-            className="text-[10px] font-mono text-destructive/50 hover:text-destructive transition-colors uppercase tracking-wider"
+            className="text-[10px] font-mono text-destructive/40 hover:text-destructive/70 transition-colors uppercase tracking-wider"
           >
-            Purge All
+            Purge
           </button>
         </div>
       </div>
@@ -265,24 +225,17 @@ export const SavedOutputs = ({ outputs, onDelete, onClearAll }: SavedOutputsProp
       {/* Filter pills */}
       <AnimatePresence>
         {showFilter && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            className="overflow-hidden mb-5"
-          >
-            <div className="flex flex-wrap gap-2 pb-2">
-              {TOOLS.map(t => (
-                <button
-                  key={t}
-                  onClick={() => setFilter(t)}
-                  className={`px-3 py-1 rounded-full text-[9px] font-mono uppercase tracking-widest border transition-all ${
-                    filter === t
-                      ? 'bg-primary/15 border-primary/40 text-primary'
-                      : 'bg-transparent border-border/20 text-muted-foreground/50 hover:border-primary/20 hover:text-primary/60'
-                  }`}
-                >
-                  {t}
+          <motion.div initial={{ height:0,opacity:0 }} animate={{ height:'auto',opacity:1 }} exit={{ height:0,opacity:0 }} className="overflow-hidden mb-4">
+            <div className="flex flex-wrap gap-2 pb-1">
+              {FILTER_OPTIONS.map(f => (
+                <button key={f} onClick={() => setFilter(f)}
+                  className={`px-3 py-1 rounded-full text-[9px] font-mono uppercase tracking-widest border transition-all flex items-center gap-1 ${
+                    filter === f
+                      ? 'bg-primary/12 border-primary/35 text-primary'
+                      : 'bg-transparent border-border/18 text-muted-foreground/40 hover:border-primary/18 hover:text-primary/50'
+                  }`}>
+                  {f === 'Favorites' && <Star className="w-2.5 h-2.5" fill={filter === 'Favorites' ? 'currentColor' : 'none'} />}
+                  {f} {f === 'Favorites' && favCount > 0 && `(${favCount})`}
                 </button>
               ))}
             </div>
@@ -291,20 +244,22 @@ export const SavedOutputs = ({ outputs, onDelete, onClearAll }: SavedOutputsProp
       </AnimatePresence>
 
       {/* Grid */}
-      <motion.div
-        layout
-        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"
-      >
+      <motion.div layout className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         <AnimatePresence mode="popLayout">
           {filtered.map(item => (
-            <OutputCard key={item.id} item={item} onDelete={() => onDelete(item.id)} />
+            <OutputCard
+              key={item.id}
+              item={item}
+              onDelete={() => onDelete(item.id)}
+              onToggleFavorite={() => onToggleFavorite(item.id)}
+            />
           ))}
         </AnimatePresence>
       </motion.div>
 
-      {filtered.length === 0 && filter !== 'All' && (
-        <div className="text-center py-12 text-muted-foreground/40 text-sm font-mono">
-          No {filter} outputs saved yet.
+      {filtered.length === 0 && (
+        <div className="text-center py-10 text-muted-foreground/35 text-xs font-mono uppercase tracking-widest">
+          No {filter.toLowerCase()} saved yet
         </div>
       )}
     </div>

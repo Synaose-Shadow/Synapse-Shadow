@@ -1,229 +1,312 @@
 import { useState, useEffect } from "react";
-import { motion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
 import { ParticleBackground } from "../components/ParticleBackground";
-import { Hero } from "../components/Hero";
-import { ToolDashboard, ToolType } from "../components/ToolDashboard";
-import { ToolPanel } from "../components/ToolPanel";
 import { FocusTimer } from "../components/FocusTimer";
 import { SavedOutputs, SavedOutput } from "../components/SavedOutputs";
-import { UserProfile, UserStats } from "../components/UserProfile";
+import { CommandBar } from "../components/CommandBar";
+import { SystemMessage, useSystemMessage } from "../components/SystemMessage";
 import { useLocalStorage } from "../hooks/useLocalStorage";
+import { useUsageQuota } from "../hooks/useUsageQuota";
 import { useShadowMode } from "../hooks/useShadowMode";
-import { Fingerprint, Terminal, Volume2, VolumeX, Cpu } from "lucide-react";
+import { Fingerprint, Terminal, Volume2, VolumeX, Timer, Flame, X } from "lucide-react";
 import { useToast } from "../hooks/use-toast";
 import { BootSequence } from "../components/BootSequence";
 import { CursorTrail } from "../components/CursorTrail";
 import { CommandConsole } from "../components/CommandConsole";
 import { useAudio } from "../hooks/useAudio";
 
+interface UserStats {
+  streak: number;
+  totalGenerations: number;
+  lastActive: number;
+}
+
 export default function Home() {
-  const [activeTool, setActiveTool] = useState<ToolType | null>(null);
   const { isShadowMode, toggleShadowMode } = useShadowMode();
   const { toast } = useToast();
   const { playClick, playAmbientStart, playAmbientStop } = useAudio();
+  const quota = useUsageQuota();
 
-  const [savedOutputs, setSavedOutputs] = useLocalStorage<SavedOutput[]>("synapse-saved-outputs", []);
-  const defaultStats: UserStats = { xp: 0, streak: 0, totalGenerations: 0, lastActive: Date.now() };
+  const defaultStats: UserStats = { streak: 0, totalGenerations: 0, lastActive: Date.now() };
   const [stats, setStats] = useLocalStorage<UserStats>("synapse-user-stats", defaultStats);
-  const [isConsoleOpen, setIsConsoleOpen] = useState(false);
-  const [isAmbientOn, setIsAmbientOn] = useState(false);
-  const [currentTime, setCurrentTime] = useState(new Date());
+  const [savedOutputs, setSavedOutputs] = useLocalStorage<SavedOutput[]>("synapse-saved-outputs", []);
 
-  // Clock update
-  useEffect(() => {
-    const iv = setInterval(() => setCurrentTime(new Date()), 1000);
-    return () => clearInterval(iv);
-  }, []);
+  const [isConsoleOpen, setIsConsoleOpen]   = useState(false);
+  const [isAmbientOn, setIsAmbientOn]       = useState(false);
+  const [showFocusTimer, setShowFocusTimer] = useState(false);
 
-  // Global keyboard shortcuts
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && (e.key === '`' || e.key === '/')) {
-        e.preventDefault();
-        setIsConsoleOpen(prev => !prev);
-      }
-      if (e.key === 'Escape' && !isConsoleOpen) setActiveTool(null);
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'g') {
-        e.preventDefault();
-        document.getElementById("dashboard")?.scrollIntoView({ behavior: "smooth" });
-      }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
-        e.preventDefault();
-        setActiveTool('focus');
-        document.getElementById("dashboard")?.scrollIntoView({ behavior: "smooth" });
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isConsoleOpen]);
+  const { trigger: sysMsgTrigger, notifyGeneration } = useSystemMessage();
 
   // Streak tracking
   useEffect(() => {
     const now = Date.now();
-    const lastD = new Date(stats.lastActive).setHours(0,0,0,0);
-    const todayD = new Date(now).setHours(0,0,0,0);
-    const diff = Math.round((todayD - lastD) / 86400000);
-    if (diff === 1) setStats(p => ({ ...p, streak: p.streak + 1, lastActive: now }));
-    else if (diff > 1) setStats(p => ({ ...p, streak: 0, lastActive: now }));
-    else setStats(p => ({ ...p, lastActive: now }));
+    const lastDay = new Date(stats.lastActive).setHours(0,0,0,0);
+    const today   = new Date(now).setHours(0,0,0,0);
+    const diff    = Math.round((today - lastDay) / 86400000);
+    if      (diff === 1) setStats(p => ({ ...p, streak: p.streak + 1, lastActive: now }));
+    else if (diff > 1)  setStats(p => ({ ...p, streak: 0,            lastActive: now }));
+    else                setStats(p => ({ ...p,                        lastActive: now }));
   }, []);
 
-  const handleScrollDown = () => {
-    document.getElementById("dashboard")?.scrollIntoView({ behavior: "smooth" });
-  };
+  // Keyboard shortcuts
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && (e.key === '`' || e.key === '/')) {
+        e.preventDefault(); setIsConsoleOpen(p => !p);
+      }
+      if (e.key === 'Escape') {
+        setIsConsoleOpen(false);
+        setShowFocusTimer(false);
+      }
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, []);
 
   const handleGenerationComplete = () => {
     setStats(prev => ({
       ...prev,
-      xp: prev.xp + 10,
       totalGenerations: prev.totalGenerations + 1,
       lastActive: Date.now(),
     }));
+    notifyGeneration();
   };
 
-  const handleSaveOutput = (toolName: string, content: string) => {
-    const newItem: SavedOutput = {
-      id: Math.random().toString(36).substring(7),
-      toolName,
-      content,
+  const handleSaveOutput = (toolName: string, content: string, isFavorite = false) => {
+    const item: SavedOutput = {
+      id: Math.random().toString(36).slice(2),
+      toolName, content,
       timestamp: Date.now(),
+      isFavorite,
     };
-    setSavedOutputs(prev => [newItem, ...prev]);
+    setSavedOutputs(prev => [item, ...prev]);
   };
 
-  const handleDeleteOutput = (id: string) => setSavedOutputs(prev => prev.filter(i => i.id !== id));
-  const handleClearAllOutputs = () => setSavedOutputs([]);
+  const handleToggleFavorite = (id: string) => {
+    setSavedOutputs(prev => prev.map(o => o.id === id ? { ...o, isFavorite: !o.isFavorite } : o));
+  };
 
-  const onToggleShadowMode = () => {
+  const handleDeleteOutput = (id: string) => setSavedOutputs(prev => prev.filter(o => o.id !== id));
+  const handleClearAll     = () => setSavedOutputs([]);
+
+  const onToggleShadow = () => {
     toggleShadowMode();
     playClick();
-    if (!isShadowMode) {
-      toast({ title: "SHADOW MODE ACTIVATED", description: "Overriding system protocols...", variant: "destructive" });
-    } else {
-      toast({ title: "SYSTEM RESTORED", description: "Standard operating parameters active." });
-    }
+    toast({
+      title: isShadowMode ? "SYSTEM RESTORED" : "SHADOW MODE ACTIVATED",
+      description: isShadowMode ? "Standard operating parameters active." : "Overriding system protocols...",
+      variant: isShadowMode ? "default" : "destructive",
+    });
   };
 
   const onToggleAmbient = () => {
     playClick();
-    if (isAmbientOn) {
-      playAmbientStop();
-      setIsAmbientOn(false);
-    } else {
-      playAmbientStart();
-      setIsAmbientOn(true);
-    }
+    if (isAmbientOn) { playAmbientStop(); setIsAmbientOn(false); }
+    else             { playAmbientStart(); setIsAmbientOn(true); }
   };
 
-  const timeStr = currentTime.toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  // Extended stats type for CommandConsole compatibility
+  const fullStats = { ...stats, xp: stats.totalGenerations * 10 };
+  const setFullStats = (updater: React.SetStateAction<typeof fullStats>) => {
+    const next = typeof updater === 'function' ? updater(fullStats) : updater;
+    setStats({ streak: next.streak, totalGenerations: next.totalGenerations, lastActive: next.lastActive });
+  };
 
   return (
-    <div className="min-h-[100dvh] w-full text-foreground relative pb-24">
+    <div className={`min-h-[100dvh] w-full text-foreground relative overflow-x-hidden`}>
       <BootSequence />
       <CursorTrail />
       <ParticleBackground />
 
-      {/* Navbar */}
-      <nav className="fixed top-0 left-0 right-0 z-50 border-b border-primary/15 bg-background/85 backdrop-blur-xl">
-        <div className="max-w-7xl mx-auto px-4 h-14 flex justify-between items-center">
+      {/* ── NAVBAR ── */}
+      <nav className="fixed top-0 left-0 right-0 z-50 border-b border-primary/12 bg-background/88 backdrop-blur-xl">
+        <div className="max-w-5xl mx-auto px-4 h-13 flex justify-between items-center gap-2" style={{ height: 52 }}>
+
           {/* Logo */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5 flex-shrink-0">
             <motion.div
               whileHover={{ rotate: 360 }}
-              transition={{ duration: 0.6 }}
+              transition={{ duration: 0.55 }}
               className="p-1.5 rounded-lg bg-primary/10 border border-primary/20"
             >
-              <Terminal className="w-4 h-4 text-primary" />
+              <Terminal className="w-3.5 h-3.5 text-primary" />
             </motion.div>
-            <div className="flex flex-col">
-              <span className="text-primary font-display font-black text-sm tracking-[0.2em] uppercase leading-none">Synapse Shadow</span>
-              <span className="text-[9px] font-mono text-muted-foreground/60 tracking-widest uppercase">v3.0 — Neural OS</span>
+            <div>
+              <span className="text-primary font-display font-black text-xs tracking-[0.2em] uppercase leading-none">
+                Synapse Shadow
+              </span>
+              <div className="text-[8px] font-mono text-muted-foreground/45 tracking-widest uppercase">
+                Neural OS
+              </div>
             </div>
           </div>
 
           {/* Right controls */}
-          <div className="flex items-center gap-2 md:gap-3">
-            {/* System clock */}
-            <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-primary/5 border border-primary/10">
-              <Cpu className="w-3 h-3 text-primary/40" />
-              <span className="text-[10px] font-mono text-primary/50 tracking-wider">{timeStr}</span>
+          <div className="flex items-center gap-1.5 md:gap-2">
+
+            {/* Streak */}
+            {stats.streak > 0 && (
+              <div className="hidden sm:flex items-center gap-1 px-2.5 py-1 rounded-full border border-orange-400/25 bg-orange-400/8 text-orange-400">
+                <Flame className="w-3 h-3" />
+                <span className="text-[9px] font-bold font-mono">{stats.streak}</span>
+              </div>
+            )}
+
+            {/* Quota pill */}
+            <div className={`hidden sm:flex items-center gap-1 px-2.5 py-1 rounded-full border text-[9px] font-mono cursor-default ${
+              quota.isPremium
+                ? 'border-yellow-400/25 bg-yellow-400/8 text-yellow-400/80'
+                : quota.remaining <= 3
+                ? 'border-destructive/25 bg-destructive/8 text-destructive/70'
+                : 'border-primary/18 bg-primary/5 text-primary/55'
+            }`}>
+              {quota.isPremium ? 'PRO' : `${quota.remaining}/${quota.limit}`}
             </div>
 
-            {/* Console hint */}
-            <div className="hidden md:flex items-center gap-1.5 text-muted-foreground/50">
-              <span className="kbd-hint">CTRL+/</span>
-            </div>
-
-            {/* Ambient audio toggle */}
+            {/* Focus timer */}
             <motion.button
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
-              onClick={onToggleAmbient}
-              className={`p-2 rounded-lg transition-all ${
-                isAmbientOn
-                  ? 'text-secondary bg-secondary/15 border border-secondary/30 shadow-[0_0_12px_rgba(139,92,246,0.3)]'
-                  : 'text-muted-foreground/60 hover:text-primary hover:bg-primary/10 border border-transparent'
-              }`}
-              title={isAmbientOn ? 'Disable ambient audio' : 'Enable ambient audio'}
+              whileHover={{ scale: 1.06 }}
+              whileTap={{ scale: 0.94 }}
+              onClick={() => { playClick(); setShowFocusTimer(true); }}
+              className="p-2 rounded-lg text-muted-foreground/50 hover:text-primary hover:bg-primary/10 border border-transparent transition-all"
+              title="Focus Timer"
             >
-              {isAmbientOn ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+              <Timer className="w-3.5 h-3.5" />
             </motion.button>
 
-            {/* Shadow mode toggle */}
+            {/* Ambient */}
             <motion.button
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
-              onClick={onToggleShadowMode}
-              className={`p-2 rounded-lg transition-all border ${
-                isShadowMode
-                  ? 'text-destructive bg-destructive/10 border-destructive/30 shadow-[0_0_15px_rgba(255,0,0,0.35)]'
-                  : 'text-muted-foreground/60 hover:text-primary hover:bg-primary/10 border-transparent'
+              whileHover={{ scale: 1.06 }}
+              whileTap={{ scale: 0.94 }}
+              onClick={onToggleAmbient}
+              className={`p-2 rounded-lg border transition-all ${
+                isAmbientOn
+                  ? 'text-secondary bg-secondary/12 border-secondary/28 shadow-[0_0_10px_hsl(var(--secondary)/0.25)]'
+                  : 'text-muted-foreground/50 hover:text-primary hover:bg-primary/10 border-transparent'
               }`}
-              title="Toggle Shadow Override"
+              title="Ambient audio"
             >
-              <Fingerprint className="w-4 h-4" />
+              {isAmbientOn ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+            </motion.button>
+
+            {/* Shadow mode */}
+            <motion.button
+              whileHover={{ scale: 1.06 }}
+              whileTap={{ scale: 0.94 }}
+              onClick={onToggleShadow}
+              className={`p-2 rounded-lg border transition-all ${
+                isShadowMode
+                  ? 'text-destructive bg-destructive/10 border-destructive/28 shadow-[0_0_12px_rgba(255,0,0,0.3)]'
+                  : 'text-muted-foreground/50 hover:text-primary hover:bg-primary/10 border-transparent'
+              }`}
+              title="Shadow Override"
+            >
+              <Fingerprint className="w-3.5 h-3.5" />
             </motion.button>
           </div>
         </div>
-
-        {/* Progress line */}
-        <div className="absolute bottom-0 left-0 h-[1px] bg-gradient-to-r from-transparent via-primary/40 to-transparent w-full" />
+        <div className="absolute bottom-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-primary/30 to-transparent" />
       </nav>
 
-      {/* Content */}
-      <Hero onScrollDown={handleScrollDown} />
-      <UserProfile stats={stats} />
-      <ToolDashboard activeTool={activeTool} onSelectTool={setActiveTool} />
-
-      <div className="min-h-[400px]">
-        {activeTool === 'focus' ? (
-          <FocusTimer onSessionComplete={() => {
-            handleGenerationComplete();
-            toast({ title: "Focus Cycle Complete", description: "+10 XP awarded." });
-          }} />
-        ) : (
-          <ToolPanel
-            activeTool={activeTool}
-            onSaveOutput={handleSaveOutput}
-            onGenerationComplete={handleGenerationComplete}
+      {/* ── IDENTITY STRIP ── */}
+      <div className="pt-[60px] pb-6 flex flex-col items-center text-center px-4">
+        <motion.div
+          initial={{ opacity: 0, scale: 0.85 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ duration: 0.6, delay: 0.1, ease: [0.16,1,0.3,1] }}
+          className="flex flex-col items-center gap-2 mt-6"
+        >
+          {/* Mini orb */}
+          <div
+            className="w-10 h-10 rounded-full flex items-center justify-center mb-1"
+            style={{
+              background: 'radial-gradient(circle at 35% 35%, hsl(var(--primary)/0.6), hsl(var(--primary)/0.15))',
+              boxShadow: '0 0 20px hsl(var(--primary)/0.35), 0 0 40px hsl(var(--primary)/0.12)',
+              animation: 'orb-pulse 2.8s ease-in-out infinite',
+            }}
           />
-        )}
+          <h1 className="text-primary font-display font-black text-lg md:text-xl tracking-[0.22em] uppercase neon-text-subtle">
+            Synapse Shadow
+          </h1>
+          <p className="text-[10px] text-muted-foreground/45 font-mono tracking-[0.35em] uppercase">
+            Discipline&nbsp;·&nbsp;Strategy&nbsp;·&nbsp;Execution
+          </p>
+        </motion.div>
       </div>
 
+      {/* ── COMMAND BAR (above fold) ── */}
+      <section className="px-4 pb-16">
+        <CommandBar
+          onSaveOutput={handleSaveOutput}
+          onGenerationComplete={handleGenerationComplete}
+          isPremium={quota.isPremium}
+          canGenerate={quota.canGenerate}
+          remaining={quota.remaining}
+          usedToday={quota.usedToday}
+          limit={quota.limit}
+          consumeQuota={quota.consume}
+        />
+      </section>
+
+      {/* ── DATA CORE ── */}
       <SavedOutputs
         outputs={savedOutputs}
         onDelete={handleDeleteOutput}
-        onClearAll={handleClearAllOutputs}
+        onToggleFavorite={handleToggleFavorite}
+        onClearAll={handleClearAll}
       />
 
+      {/* Footer spacer */}
+      <div className="h-24" />
+
+      {/* ── FOCUS TIMER MODAL ── */}
+      <AnimatePresence>
+        {showFocusTimer && (
+          <>
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setShowFocusTimer(false)}
+              className="fixed inset-0 z-[200] bg-black/65 backdrop-blur-sm"
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.92, y: 30 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.92, y: 30 }}
+              transition={{ type: 'spring', damping: 26, stiffness: 260 }}
+              className="fixed inset-x-4 top-1/2 -translate-y-1/2 z-[201] max-w-2xl mx-auto"
+            >
+              <div className="relative">
+                <button
+                  onClick={() => setShowFocusTimer(false)}
+                  className="absolute top-4 right-4 z-10 p-1.5 rounded-lg text-muted-foreground/50 hover:text-primary hover:bg-primary/10 transition-colors"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+                <FocusTimer onSessionComplete={() => {
+                  handleGenerationComplete();
+                  toast({ title: "Focus cycle complete" });
+                }} />
+              </div>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
+
+      {/* ── COMMAND CONSOLE ── */}
       <CommandConsole
         isOpen={isConsoleOpen}
         onClose={() => setIsConsoleOpen(false)}
-        stats={stats}
-        setStats={setStats}
+        stats={fullStats}
+        setStats={setFullStats as any}
         toggleShadowMode={toggleShadowMode}
         isShadowMode={isShadowMode}
+        activatePremium={quota.activatePremium}
       />
+
+      {/* ── SYSTEM MESSAGES ── */}
+      <SystemMessage trigger={sysMsgTrigger} />
     </div>
   );
 }
